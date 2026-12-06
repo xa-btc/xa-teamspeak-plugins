@@ -1,0 +1,13 @@
+# Review new files before adding them to this list.
+*
+!/.gitignore
+!/CMakeLists.txt
+!/New User 1.0.1.ts3_plugin
+!/guestrow.h
+!/package.ini
+!/plugin.cpp
+!/README.md
+!/guest-example.png
+
+# Local history and private data
+/backups/

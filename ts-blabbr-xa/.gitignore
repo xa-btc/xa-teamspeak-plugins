@@ -1,0 +1,13 @@
+# Review new files before adding them to this list.
+*
+!/.gitignore
+!/CMakeLists.txt
+!/TS-Blabbr XA 1.2.0.ts3_plugin
+!/package.ini
+!/plugin.cpp
+!/README.md
+!/voice-logs-before.png
+!/voice-logs-after.png
+
+# Local history and private data
+/backups/

@@ -1,0 +1,42 @@
+# Public theme files
+*
+!/Better Default Dark/
+!/Better Default Dark/styles/
+!/Better Default Dark/styles/better_default_dark/
+!/Better Default Dark/styles/better_default_dark/img/
+!/dist/
+!/.gitignore
+!/Better Default Dark/package.ini
+!/Better Default Dark/styles/better_default_dark.qss
+!/Better Default Dark/styles/better_default_dark/channelinfo.tpl
+!/Better Default Dark/styles/better_default_dark/channelinfo_de.tpl
+!/Better Default Dark/styles/better_default_dark/chatlog-128x96.png
+!/Better Default Dark/styles/better_default_dark/checkbox_disabled.svg
+!/Better Default Dark/styles/better_default_dark/checkbox_enabled.svg
+!/Better Default Dark/styles/better_default_dark/checkbox_inactive_disabled.svg
+!/Better Default Dark/styles/better_default_dark/checkbox_inactive_enabled.svg
+!/Better Default Dark/styles/better_default_dark/clientinfo.tpl
+!/Better Default Dark/styles/better_default_dark/clientinfo_de.tpl
+!/Better Default Dark/styles/better_default_dark/img/Android.png
+!/Better Default Dark/styles/better_default_dark/img/FreeBSD.png
+!/Better Default Dark/styles/better_default_dark/img/Linux.png
+!/Better Default Dark/styles/better_default_dark/img/OS X.png
+!/Better Default Dark/styles/better_default_dark/img/Windows.png
+!/Better Default Dark/styles/better_default_dark/img/encrypted_12x12.png
+!/Better Default Dark/styles/better_default_dark/img/iOS.png
+!/Better Default Dark/styles/better_default_dark/img/macOS.png
+!/Better Default Dark/styles/better_default_dark/img/teamspeak.png
+!/Better Default Dark/styles/better_default_dark/logo-128x128.png
+!/Better Default Dark/styles/better_default_dark/serverinfo.tpl
+!/Better Default Dark/styles/better_default_dark/serverinfo_de.tpl
+!/Better Default Dark/styles/better_default_dark/splitter.png
+!/Better Default Dark/styles/better_default_dark/splitter_vertical.png
+!/Better Default Dark/styles/better_default_dark/tree_tooltip_channel.tpl
+!/Better Default Dark/styles/better_default_dark/tree_tooltip_client.tpl
+!/Better Default Dark/styles/better_default_dark_chat.qss
+!/README.md
+!/build_theme.py
+!/dist/BetterDefaultDark.ts3_style
+!/preview.png
+
+/backups/

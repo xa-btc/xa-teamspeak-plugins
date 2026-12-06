@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(auto_neutral_contacts VERSION 1.0.1 LANGUAGES CXX)
+find_package(Qt5 5.15 REQUIRED COMPONENTS Core)
+find_path(TS3_INCLUDE_DIR ts3_functions.h HINTS "${TS3_SDK_DIR}/include" REQUIRED)
+add_library(auto_neutral_contacts_win64 MODULE plugin.cpp)
+target_compile_features(auto_neutral_contacts_win64 PRIVATE cxx_std_17)
+target_include_directories(auto_neutral_contacts_win64 PRIVATE "${TS3_INCLUDE_DIR}")
+target_link_libraries(auto_neutral_contacts_win64 PRIVATE Qt5::Core)

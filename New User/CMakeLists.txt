@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(new_user VERSION 1.0.1 LANGUAGES CXX)
+find_package(Qt5 5.15 REQUIRED COMPONENTS Widgets)
+find_path(TS3_INCLUDE_DIR ts3_functions.h HINTS "${TS3_SDK_DIR}/include" REQUIRED)
+add_library(new_user_win64 MODULE plugin.cpp)
+target_compile_features(new_user_win64 PRIVATE cxx_std_17)
+target_include_directories(new_user_win64 PRIVATE "${TS3_INCLUDE_DIR}")
+target_link_libraries(new_user_win64 PRIVATE Qt5::Widgets)

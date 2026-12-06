@@ -1,0 +1,11 @@
+# Review new files before adding them to this list.
+*
+!/.gitignore
+!/Auto Neutral Contacts 1.0.1.ts3_plugin
+!/CMakeLists.txt
+!/package.ini
+!/plugin.cpp
+!/README.md
+
+# Local history and private data
+/backups/
