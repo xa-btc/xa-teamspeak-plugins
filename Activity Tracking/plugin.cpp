@@ -7,6 +7,8 @@
 #include <functional>
 #include <cstdlib>
 
+#include "webhook.h"
+
 #define EXPORT extern "C" __declspec(dllexport)
 namespace {
 TS3Functions api{};
@@ -14,6 +16,10 @@ std::unique_ptr<Store> store;
 QMutex gate;
 QObject* owner=nullptr;
 QString settingsPath;
+QUrl webhook;
+QNetworkAccessManager* network=nullptr;
+QMap<QPair<QString,QString>,qint64> nextReport;
+qint64 webhookRetryAt=0;
 int speakingLimit=10,textLimit=10,connectedLimit=20;
 int readLimit(QSettings& settings,const QString& key,int fallback){
     int value=settings.value(key,fallback).toInt();
@@ -376,10 +382,59 @@ bool reply(uint64 s,anyID id,const QString& uid,int mode,const Room& room,QStrin
     }
     return !part.isEmpty() && send();
 }
+void reportCommand(uint64 server,anyID client,const QString& uid,const Room& room,const QStringList& parts,Moment at){
+    if(!primary(server,room) || !(location(server)==room))return;
+    const auto key=qMakePair(room.server,room.channel);
+    const auto time=at.tick;
+    if(time<nextReport.value(key) || time<webhookRetryAt)return;
+    auto feedback=[&](const QString& text){reply(server,client,uid,TextMessageTarget_CHANNEL,room,text);};
+    if(!validDiscordWebhook(webhook)){
+        nextReport[key]=time+10000;
+        feedback("Activity reports need a Discord webhook in Activity Tracking settings.");return;
+    }
+    static const QHash<QString,QString> aliases{{"1d","24h"},{"24hr","24h"},{"1w","7d"},{"1m","30d"},{"3m","90d"},{"6m","180d"},{"1y","360d"}};
+    const auto argument=parts.value(1,"7d").toLower();
+    const auto period=canonicalPeriod(aliases.value(argument,argument));
+    if(parts.size()>2 || !rollingPeriods.contains(period)){
+        feedback("Use !activity with 1d, 1w, 1m, 3m, 6m, 1y or all.");return;
+    }
+    nextReport[key]=time+60000;
+    for(auto it=talking.begin();it!=talking.end();++it)if(it->room==room)checkpoint(it.value(),at);
+    const auto* roster=rosterFor(room);
+    ChartData chart{room,period,store->rows(room,period,true,{},speakingLimit,at.wall),
+        store->rows(room,period,false,{},textLimit,at.wall),store->occupancy(room,period,at.wall),
+        roster?roster->names.size():-1,liveConnected(room,period).mid(0,connectedLimit)};
+    for(auto& speaker:chart.voice)speaker.name=displayName(speaker,true);
+    QByteArray png;QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);
+    if(!activityCharts(chart,true,true,true,true).save(&buffer,"PNG")){
+        feedback("Activity Tracking could not create the report image.");return;
+    }
+    auto* upload=postReport(*network,webhook,period,png);
+    QObject::connect(upload,&QNetworkReply::finished,owner,[upload,server,client,uid,room]{
+        const auto status=upload->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if(upload->error()!=QNetworkReply::NoError || status<200 || status>=300){
+            if(status==429){
+                const auto body=QJsonDocument::fromJson(upload->readAll()).object();
+                const double seconds=body.value("retry_after").toDouble(60);
+                webhookRetryAt=now().tick+qint64(qBound(1.0,seconds,86400.0)*1000);
+            }
+            QString error=status?QString("Activity report upload failed (HTTP %1).").arg(status):
+                QString("Activity report upload failed (network error %1).").arg(int(upload->error()));
+            logError(error);
+            if(location(server)==room)reply(server,client,uid,TextMessageTarget_CHANNEL,room,error);
+        }
+        upload->deleteLater();
+    });
+}
 void message(uint64 s,anyID id,int mode,const QString& uid,const QString& nick,const QString& text,const Room& r,Moment at){
     if(!r.valid()||!isUid(uid))return;
     sync(s,r,at);
     QString cmd,period;bool valid=false;
+    const auto parts=text.simplified().split(' ',Qt::SkipEmptyParts);
+    if(parts.value(0).compare("!activity",Qt::CaseInsensitive)==0){
+        if(mode==TextMessageTarget_CHANNEL)reportCommand(s,id,uid,r,parts,at);
+        return;
+    }
     if(command(text,cmd,period,valid)){
         const bool channel=mode==TextMessageTarget_CHANNEL;
         if((channel && (!admins.contains(uid) || !primary(s,r))) || !(location(s)==r))return;
@@ -742,6 +797,10 @@ public:
         auto* textBox=addLimit("Text",textLimit);
         auto* connectedBox=addLimit("Longest connected",connectedLimit);
         form->addLayout(limits);
+        form->addWidget(new QLabel("Discord webhook URL for public !activity channel reports"));
+        auto* webhookBox=new QLineEdit(webhook.toString());
+        webhookBox->setEchoMode(QLineEdit::Password);webhookBox->setPlaceholderText("Paste a Discord webhook URL");
+        form->addWidget(webhookBox);
         form->addWidget(new QLabel("Admins allowed to run commands in channel chat (one TeamSpeak UUID per line)"));
         allowed->setPlainText(sorted(admins).join("\n"));form->addWidget(allowed);
         form->addWidget(new QLabel("Text bridge UUID (track relayed usernames by platform)"));
@@ -754,13 +813,17 @@ public:
         help->setWordWrap(true);form->addWidget(help);
         auto* save=new QPushButton("Save settings");form->addWidget(save);
         auto* saveStatus=new QLabel;saveStatus->setTextFormat(Qt::PlainText);form->addWidget(saveStatus);
-        connect(save,&QPushButton::clicked,this,[this,speakingBox,textBox,connectedBox,saveStatus]{
+        connect(save,&QPushButton::clicked,this,[this,speakingBox,textBox,connectedBox,webhookBox,saveStatus]{
             try {
                 auto a=uidList(allowed->toPlainText()),e=uidList(ignored->toPlainText());
                 auto t=textId->text().trimmed(),v=voiceId->text().trimmed();
                 if((!t.isEmpty()&&!isUid(t))||(!v.isEmpty()&&!isUid(v)))
                     throw std::runtime_error("Bridge fields take one TeamSpeak unique ID each.");
                 QSettings cfg(settingsPath,QSettings::IniFormat);
+                const auto rawUrl=webhookBox->text().trimmed();
+                const QUrl url(rawUrl,QUrl::StrictMode);
+                if(!rawUrl.isEmpty() && !validDiscordWebhook(url))throw std::runtime_error("Enter a Discord HTTPS webhook URL or leave it empty.");
+                cfg.setValue("discordWebhookProtected",webhookSecret(url.toEncoded(),true).toBase64());
                 cfg.setValue("speakingLimit",speakingBox->currentData());
                 cfg.setValue("textLimit",textBox->currentData());
                 cfg.setValue("connectedLimit",connectedBox->currentData());
@@ -768,7 +831,7 @@ public:
                 cfg.setValue("admins",sorted(a));cfg.setValue("exclude",sorted(e));cfg.sync();
                 if(cfg.status()!=QSettings::NoError)throw std::runtime_error("Could not save settings.");
                 speakingLimit=speakingBox->currentData().toInt();textLimit=textBox->currentData().toInt();connectedLimit=connectedBox->currentData().toInt();
-                refresh();
+                webhook=url;refresh();
                 admins=a;excluded=e;textBridge=t;voiceBridge=v;
                 auto at=now();for(auto key:talking.keys())if(e.contains(talking[key].person.uid))stop(key,at);
                 saveStatus->setText("Settings saved.");
@@ -830,7 +893,7 @@ void moved(uint64 s,anyID id,uint64 old,uint64 next){
 }
 EXPORT const char* ts3plugin_name(){return "Activity Tracking";}
 EXPORT const char* ts3plugin_author(){return "XA";}
-EXPORT const char* ts3plugin_version(){return "1.10.0";}
+EXPORT const char* ts3plugin_version(){return "1.11.0";}
 EXPORT const char* ts3plugin_description(){return "Channel voice and text leaderboards, channel admin commands, private commands, and clipboard images.";}
 EXPORT int ts3plugin_apiVersion(){return 26;}
 EXPORT void ts3plugin_setFunctionPointers(TS3Functions f){api=f;}
@@ -850,8 +913,12 @@ EXPORT int ts3plugin_init(){
         connectedLimit=readLimit(cfg,"connectedLimit",20);
         textBridge=cfg.value("textBridge").toString();voiceBridge=cfg.value("voiceBridge").toString();
         admins=uidList(cfg.value("admins").toStringList().join("\n"));excluded=uidList(cfg.value("exclude").toStringList().join("\n"));
+        try{
+            webhook=QUrl::fromEncoded(webhookSecret(QByteArray::fromBase64(cfg.value("discordWebhookProtected").toByteArray()),false));
+        }catch(const std::exception& e){webhook.clear();logError(QString::fromUtf8(e.what()));}
         store=std::make_unique<Store>();store->open(folder+"/activity.sqlite");
         {QMutexLocker lock(&gate);owner=new ChatLinkFilter;qApp->installEventFilter(owner);}
+        network=new QNetworkAccessManager(owner);
         auto* timer=new QTimer(owner);QObject::connect(timer,&QTimer::timeout,owner,[]{guarded(tick);});timer->start(5000);
         guarded(tick);return 0;
     }catch(const std::exception& e){logError(QString::fromUtf8(e.what()));store.reset();return 1;}
@@ -859,7 +926,8 @@ EXPORT int ts3plugin_init(){
 EXPORT void ts3plugin_shutdown(){
     QObject* old;{QMutexLocker lock(&gate);old=owner;owner=nullptr;}
     if(old)QCoreApplication::sendPostedEvents(old,QEvent::MetaCall);
-    delete old;delete panel.data();auto at=now();
+    if(network)for(auto* upload:network->findChildren<QNetworkReply*>())QObject::disconnect(upload,nullptr,old,nullptr);
+    delete old;network=nullptr;webhook.clear();nextReport.clear();webhookRetryAt=0;delete panel.data();auto at=now();
     for(auto key:talking.keys())guarded([&]{stop(key,at);});
     for(auto key:activeStays.keys())guarded([&]{finishStay(key,at);});
     activeStays.clear();talking.clear();rooms.clear();rosters.clear();pendingCloses.clear();receiptOwners.clear();store.reset();

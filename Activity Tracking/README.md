@@ -14,6 +14,14 @@ Select **Voice**, **Text**, and **Connections** under **Include in image**, then
 
 ![Exported chart showing top speakers, top texters, and connected users over time](chart-example.png)
 
+## Discord activity reports
+
+On the TeamSpeak collector PC, open **Activity Tracking → Settings**, paste the destination channel's Discord webhook URL, then click **Save settings**. The collector saves the URL using Windows protection for the current user. Clear the field and save to disable posting.
+
+Anyone in the monitored TeamSpeak channel can type `!activity 1w` to send the full PNG and a period-specific caption to Discord. The chart includes speaking, text, online connected time, and channel occupancy using the configured ranking limits. Collection and posting run with the dashboard closed. Each channel can request one report per minute.
+
+Use `1d`, `24h`, or `24hr` for 24 hours, `1w` or `7d` for seven days, `1m` or `30d` for 30 days, `3m` or `90d` for 90 days, `6m` or `180d` for 180 days, `1y` or `360d` for 360 days, and `all` for all recorded activity. A bare `!activity` uses seven days.
+
 ## Chat commands
 
 Anyone can privately message the bridge with a command. For channel commands, enter the authorized administrators' TeamSpeak UUIDs in Settings and click Save settings. Channel commands receive channel replies. The bridge handles recognized private commands without opening a new local chat tab and ends the command conversation after sending its reply. Ordinary private messages retain their normal chat behavior. The default is the last 7 days. Use 24h, 7d, 30d, 90d, 180d, 360d, or all. Existing day, week, and month commands select 24h, 7d, and 30d.

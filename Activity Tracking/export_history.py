@@ -42,7 +42,7 @@ def export(database, destination, channel, bridges):
                 platform = "Discord"
                 name = (msg.get("member") or {}).get("nick") or msg["author"].get("global_name") or username
             name = name.strip()
-            if not name or re.match(r"^\s*!(?:lb|lbvc|lbtxt|lbconn|lbtime|leaderboard|stats)(?:\s|$)", body, re.I):
+            if not name or re.match(r"^\s*!(?:lb|lbvc|lbtxt|lbconn|lbtime|leaderboard|activity|stats)(?:\s|$)", body, re.I):
                 skipped["commands or missing sender"] += 1
                 continue
             day = datetime.fromisoformat(sent).astimezone().date().isoformat()
