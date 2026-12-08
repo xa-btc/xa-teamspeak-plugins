@@ -6,7 +6,7 @@ Set Speaking, Text, and Longest connected independently to Top 10 or Top 20 in S
 
 ## Screenshot examples
 
-Select **Voice**, **week**, and **Activity rank** to see who spoke the longest. This example shows two fictional users in Main room.
+Select **Voice**, **7d**, and **Activity rank** to see who spoke the longest. This example shows two fictional users in Main room.
 
 ![Leaderboards tab showing Avery and Morgan ranked by weekly speaking time](leaderboards-example.png)
 
@@ -16,7 +16,7 @@ Select **Voice**, **Text**, and **Connections** under **Include in image**, then
 
 ## Chat commands
 
-Anyone can privately message the bridge with a command. For channel commands, enter the authorized administrators' TeamSpeak UUIDs in Settings and click Save settings. Channel commands receive channel replies. The bridge handles recognized private commands without opening a new local chat tab and ends the command conversation after sending its reply. Ordinary private messages retain their normal chat behavior. The default period is the current week. Each command also accepts day, week, month, or all.
+Anyone can privately message the bridge with a command. For channel commands, enter the authorized administrators' TeamSpeak UUIDs in Settings and click Save settings. Channel commands receive channel replies. The bridge handles recognized private commands without opening a new local chat tab and ends the command conversation after sending its reply. Ordinary private messages retain their normal chat behavior. The default is the last 7 days. Use 24h, 7d, 30d, 90d, 180d, 360d, or all. Existing day, week, and month commands select 24h, 7d, and 30d.
 
 | Command | Reply |
 | --- | --- |
@@ -25,7 +25,7 @@ Anyone can privately message the bridge with a command. For channel commands, en
 | !lb or !leaderboard | Speaking, text, and online connected-time rankings |
 | !stats | The requesting admin's minutes, speaking turns, messages and words |
 
-Rankings are specific to the bridge connection's channel. The bridge PC's local calendar determines day, month, and Monday-start week boundaries. With an empty allowlist, only private commands are available. The running account contributes its own voice and channel text, so it can test collection directly. The optional Voice bridge UUID gives that identity the label Discord voice bridge in voice rankings. Other TeamSpeak voices and messages keep their native identities. Configure individual command administrators using their native TS3 identities.
+Rankings are specific to the bridge connection's channel. Each timeframe counts back from now in elapsed 24-hour increments, including across daylight-saving changes. Older and imported daily-only voice or text totals count when the whole older day fits. On the partially covered oldest day, only timestamped activity counts. With an empty allowlist, only private commands are available. The running account contributes its own voice and channel text, so it can test collection directly. The optional Voice bridge UUID gives that identity the label Discord voice bridge in voice rankings. Other TeamSpeak voices and messages keep their native identities. Configure individual command administrators using their native TS3 identities.
 
 ## Text bridge attribution
 
@@ -47,7 +47,7 @@ Select **Connected time (online)** or use `!lbtime week` to rank the TeamSpeak u
 
 ## Longest connected
 
-Select **Longest connected** and **Activity rank** to see each TeamSpeak user's longest continuous observed stay in the selected channel. Use `!lbconn week` or `!lbconn all` for the configured number of users. Ongoing stays update about every five seconds. Leaving and returning starts a separate stay. Day, week, and month count only the portion inside that period. Linked identities share a leaderboard row and use their longest single stay. Collection starts when the plugin observes the room. Older headcounts and Discord text history contain no individual connection durations.
+Select **Longest connected** and **Activity rank** to see each TeamSpeak user's longest continuous observed stay in the selected channel. Use `!lbconn week` or `!lbconn all` for the configured number of users. Ongoing stays update about every five seconds. Leaving and returning starts a separate stay. Each rolling window counts only the portion of a stay inside that period. Linked identities share a leaderboard row and use their longest single stay. Collection starts when the plugin observes the room. Older headcounts and Discord text history contain no individual connection durations.
 
 ## Link activity accounts
 

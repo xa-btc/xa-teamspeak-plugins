@@ -22,11 +22,20 @@ struct Occupancy {
     qint64 start=0, step=0;
     QVector<int> peaks; // -1 means there were no observations in the interval.
 };
-inline QString periodStart(QString period, QDate today) {
-    if (period=="day") return today.toString(Qt::ISODate);
-    if (period=="week") return today.addDays(1-today.dayOfWeek()).toString(Qt::ISODate);
-    if (period=="month") return QDate(today.year(),today.month(),1).toString(Qt::ISODate);
-    return {};
+inline const QStringList rollingPeriods{"24h","7d","30d","90d","180d","360d","all"};
+inline QString canonicalPeriod(QString period){
+    period=period.toLower().trimmed();
+    if(period=="day")return "24h";
+    if(period=="week")return "7d";
+    if(period=="month")return "30d";
+    return period;
+}
+inline QDateTime periodStart(const QString& period,const QDateTime& end){
+    const auto key=canonicalPeriod(period);
+    if(key=="all")return {};
+    if(!rollingPeriods.contains(key))throw std::invalid_argument("Unknown timeframe");
+    const int days=key=="24h"?1:key.left(key.size()-1).toInt();
+    return end.addSecs(-qint64(days)*86400);
 }
 inline int wordCount(QString text) {
     static const QRegularExpression tags(R"(\[/?(?:b|i|u|s|url|color|size)(?:=[^\]]*)?\])", QRegularExpression::CaseInsensitiveOption);
@@ -53,6 +62,8 @@ public:
         db.setDatabaseName(file);
         if (!db.open()) throw std::runtime_error(db.lastError().text().toStdString());
         run("CREATE TABLE IF NOT EXISTS totals(server TEXT,channel TEXT,day TEXT,uid TEXT,name TEXT,ms INTEGER DEFAULT 0,turns INTEGER DEFAULT 0,messages INTEGER DEFAULT 0,words INTEGER DEFAULT 0,PRIMARY KEY(server,channel,day,uid))");
+        run("CREATE TABLE IF NOT EXISTS activity_detail(server TEXT,channel TEXT,day TEXT,uid TEXT,stamp INTEGER,ms INTEGER,turns INTEGER,messages INTEGER,words INTEGER)");
+        run("CREATE INDEX IF NOT EXISTS detail_day ON activity_detail(server,channel,day,uid,stamp)");
         run("CREATE TABLE IF NOT EXISTS rooms(server TEXT,channel TEXT,name TEXT,PRIMARY KEY(server,channel))");
         run("CREATE TABLE IF NOT EXISTS account_links(server TEXT NOT NULL,alias TEXT NOT NULL,main TEXT NOT NULL,PRIMARY KEY(server,alias))");
         run("CREATE INDEX IF NOT EXISTS totals_identity ON totals(server,uid,day DESC)");
@@ -77,8 +88,8 @@ public:
         }catch(...){db.rollback();throw;}
     }
     QList<Total> longest(const Room& room,const QString& period,const QDateTime& at){
-        const auto day=QDate::fromString(periodStart(period,at.date()),Qt::ISODate);
-        qint64 first=day.isValid()?QDateTime(day,QTime(0,0),Qt::LocalTime).toMSecsSinceEpoch():0;
+        const auto cutoff=periodStart(period,at);
+        const qint64 first=cutoff.isValid()?cutoff.toMSecsSinceEpoch():0;
         const auto last=at.toMSecsSinceEpoch();
         auto q=run("SELECT COALESCE(l.main,s.uid) AS account,COALESCE((SELECT n.name FROM totals n WHERE n.server=s.server AND n.uid=COALESCE(l.main,s.uid) ORDER BY day DESC LIMIT 1),(SELECT v.name FROM stays v WHERE v.server=s.server AND v.uid=COALESCE(l.main,s.uid) ORDER BY end DESC LIMIT 1),s.name),MAX(MIN(s.end,?)-MAX(s.start,?)),COUNT(*) FROM stays s LEFT JOIN account_links l ON s.server=l.server AND s.uid=l.alias WHERE s.server=? AND s.channel=? AND s.end>=? AND s.start<=? GROUP BY account ORDER BY 3 DESC,account",
                    {last,first,room.server,room.channel,first,last});
@@ -98,8 +109,8 @@ public:
             }
             if(!totals.contains(main) || main==it.key())totals.insert(main,{main,name});
         }
-        auto day=QDate::fromString(periodStart(period,at.date()),Qt::ISODate);
-        qint64 first=day.isValid()?QDateTime(day,QTime(0,0),Qt::LocalTime).toMSecsSinceEpoch():0;
+        const auto cutoff=periodStart(period,at);
+        const qint64 first=cutoff.isValid()?cutoff.toMSecsSinceEpoch():0;
         qint64 last=at.toMSecsSinceEpoch();
         auto q=run("SELECT COALESCE(l.main,s.uid) AS account,s.start,s.end FROM stays s LEFT JOIN account_links l ON l.server=s.server AND l.alias=s.uid WHERE s.server=? AND s.channel=? AND s.end>=? AND s.start<=? ORDER BY account,s.start",{room.server,room.channel,first,last});
         // Count overlapping visits from linked identities once.
@@ -122,9 +133,9 @@ public:
     }
     Occupancy occupancy(const Room& r,const QString& period,QDateTime end) {
         const auto last=end.toSecsSinceEpoch()/60;
-        auto date=QDate::fromString(periodStart(period,end.date()),Qt::ISODate);
+        auto cutoff=periodStart(period,end);
         qint64 first=0;
-        if(date.isValid()) first=QDateTime(date,QTime(0,0),Qt::LocalTime).toSecsSinceEpoch()/60;
+        if(cutoff.isValid())first=cutoff.toMSecsSinceEpoch()/60000;
         else {
             auto q=run("SELECT MIN(minute) FROM occupancy WHERE server=? AND channel=? AND minute<=?",{r.server,r.channel,last});
             if(!q.next() || q.value(0).isNull())return {};
@@ -148,11 +159,16 @@ public:
         while(q.next()) out.append({q.value(0).toString(),q.value(1).toString(),q.value(2).toString()});
         return out;
     }
-    void add(const Room& r,const QDate& day,const Total& t) {
+    void add(const Room& r,const QDate& day,const Total& t,const QDateTime& observed={}) {
         QVariantList key{r.server,r.channel,day.toString(Qt::ISODate),t.uid};
         if (!db.transaction()) throw std::runtime_error(db.lastError().text().toStdString());
         try {
             run("INSERT OR IGNORE INTO totals(server,channel,day,uid) VALUES(?,?,?,?)",key);
+            if(observed.isValid()){
+                QVariantList detail=key;
+                detail<<observed.toMSecsSinceEpoch()<<t.ms<<t.turns<<t.messages<<t.words;
+                run("INSERT INTO activity_detail VALUES(?,?,?,?,?,?,?,?,?)",detail);
+            }
             QVariantList values{t.name,t.ms,t.turns,t.messages,t.words};
             values.append(key);
             run("UPDATE totals SET name=?,ms=ms+?,turns=turns+?,messages=messages+?,words=words+? WHERE server=? AND channel=? AND day=? AND uid=?",values);
@@ -184,14 +200,30 @@ public:
         }catch(...){db.rollback();throw;}
     }
     void deleteText(const Room& room,const QString& uid,const QString& period) {
-        QString sql="UPDATE totals SET messages=0,words=0 WHERE server=? AND channel=? AND (uid=? OR uid IN (SELECT alias FROM account_links WHERE server=? AND main=?))";
+        const auto now=QDateTime::currentDateTime();
+        const auto cutoff=periodStart(period,now);
+        const QString match="server=? AND channel=? AND (uid=? OR uid IN (SELECT alias FROM account_links WHERE server=? AND main=?))";
         QVariantList args{room.server,room.channel,uid,room.server,uid};
-        auto start=periodStart(period,QDate::currentDate());
-        if(!start.isEmpty()){
-            sql+=" AND day BETWEEN ? AND ?";
-            args<<start<<QDate::currentDate().toString(Qt::ISODate);
+        QString full=match;
+        if(cutoff.isValid()){
+            full+=cutoff.time()==QTime(0,0)?" AND day>=?":" AND day>?";
+            full+=" AND day<=?";
+            args<<cutoff.date().toString(Qt::ISODate)<<now.date().toString(Qt::ISODate);
         }
-        run(sql,args);
+        if(!db.transaction())throw std::runtime_error(db.lastError().text().toStdString());
+        try{
+            run("UPDATE totals SET messages=0,words=0 WHERE "+full,args);
+            run("DELETE FROM activity_detail WHERE messages>0 AND "+full,args);
+            if(cutoff.isValid() && cutoff.time()!=QTime(0,0)){
+                QVariantList edge{room.server,room.channel,uid,room.server,uid,cutoff.date().toString(Qt::ISODate),cutoff.toMSecsSinceEpoch()};
+                const QString where=match+" AND day=? AND stamp>=? AND messages>0";
+                auto q=run("SELECT uid,SUM(messages),SUM(words) FROM activity_detail WHERE "+where+" GROUP BY uid",edge);
+                while(q.next())run("UPDATE totals SET messages=messages-?,words=words-? WHERE server=? AND channel=? AND day=? AND uid=?",
+                                   {q.value(1),q.value(2),room.server,room.channel,edge[5],q.value(0)});
+                run("DELETE FROM activity_detail WHERE "+where,edge);
+            }
+            if(!db.commit())throw std::runtime_error(db.lastError().text().toStdString());
+        }catch(...){db.rollback();throw;}
     }
     void importText(const Room& room,const QJsonObject& packet){
         const auto first=QDate::fromString(packet["start"].toString(),Qt::ISODate);
@@ -217,6 +249,7 @@ public:
                 seen.insert(key);
                 QVariantList ids{room.server,room.channel,day,uid};
                 run("INSERT OR IGNORE INTO totals(server,channel,day,uid) VALUES(?,?,?,?)",ids);
+                run("DELETE FROM activity_detail WHERE server=? AND channel=? AND day=? AND uid=? AND messages>0",ids);
                 QVariantList args{name+" ("+platform+")",messages,words};
                 args.append(ids);
                 run("UPDATE totals SET name=?,messages=?,words=? WHERE server=? AND channel=? AND day=? AND uid=?",args);
@@ -224,11 +257,26 @@ public:
             if(!db.commit())throw std::runtime_error(db.lastError().text().toStdString());
         }catch(...){db.rollback();throw;}
     }
-    QList<Total> rows(const Room& r,const QString& period,bool voice,const QString& uid={},int limit=100) {
-        QString sql="SELECT t.account,(SELECT n.name FROM totals n WHERE n.server=t.server AND n.uid=t.account ORDER BY n.day DESC,n.channel DESC LIMIT 1),SUM(t.ms),SUM(t.turns),SUM(t.messages),SUM(t.words) FROM linked_totals t WHERE t.server=? AND t.channel=?";
+    QList<Total> rows(const Room& r,const QString& period,bool voice,const QString& uid={},int limit=100,const QDateTime& at=QDateTime::currentDateTime()) {
+        const auto cutoff=periodStart(period,at);
+        QString source="SELECT uid,ms,turns,messages,words FROM totals WHERE server=? AND channel=?";
         QVariantList args{r.server,r.channel};
-        auto start=periodStart(period,QDate::currentDate());
-        if (!start.isEmpty()) {sql+=" AND t.day>=? AND t.day<=?";args<<start<<QDate::currentDate().toString(Qt::ISODate);}
+        if(cutoff.isValid()){
+            const auto day=cutoff.date().toString(Qt::ISODate);
+            const bool partial=cutoff.time()!=QTime(0,0);
+            source+=partial?" AND day>?":" AND day>=?";
+            source+=" AND day<=?";
+            args<<day<<at.date().toString(Qt::ISODate);
+            if(partial){
+                // Daily totals cover the interior. Only measured events can be
+                // attributed to the retained portion of the oldest day.
+                source+=" UNION ALL SELECT uid,MAX(0,stamp+ms-MAX(stamp,?)),CASE WHEN stamp>=? THEN turns ELSE 0 END,messages,words FROM activity_detail WHERE server=? AND channel=? AND day=? AND (stamp>=? OR stamp+ms>?)";
+                auto stamp=cutoff.toMSecsSinceEpoch();
+                args<<stamp<<stamp<<r.server<<r.channel<<day<<stamp<<stamp;
+            }
+        }
+        QString sql="WITH activity AS ("+source+"), ranked AS (SELECT COALESCE(l.main,a.uid) AS account,a.ms,a.turns,a.messages,a.words FROM activity a LEFT JOIN account_links l ON l.server=? AND l.alias=a.uid) SELECT t.account,(SELECT n.name FROM totals n WHERE n.server=? AND n.uid=t.account ORDER BY n.day DESC,n.channel DESC LIMIT 1),SUM(t.ms),SUM(t.turns),SUM(t.messages),SUM(t.words) FROM ranked t WHERE 1=1";
+        args<<r.server<<r.server;
         if (!uid.isEmpty()) {sql+=" AND t.account=?";args<<mainAccount(r.server,uid);}
         sql+=" GROUP BY t.account";
         if(uid.isEmpty()) sql+=voice?" HAVING SUM(t.ms)>0":" HAVING SUM(t.messages)>0";

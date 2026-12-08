@@ -23,7 +23,7 @@ QSet<QString> admins,excluded;
 QString textBridge,voiceBridge;
 QMap<uint64,Room> rooms;
 QPointer<QDialog> panel;
-QStringList periods{"day","week","month","all"};
+
 struct Moment {qint64 tick; QDateTime wall;};
 Moment now() {
     QElapsedTimer clock; clock.start();
@@ -68,7 +68,7 @@ void checkpoint(Speech& a,Moment end) {
         auto midnight=QDateTime(a.last.wall.date().addDays(1),QTime(0,0),Qt::LocalTime);
         auto length=qMin(remaining,qMax<qint64>(1,a.last.wall.msecsTo(midnight)));
         Total delta=a.person;delta.ms=length;
-        store->add(a.room,a.last.wall.date(),delta);
+        store->add(a.room,a.last.wall.date(),delta,a.last.wall);
         a.last.tick+=length;a.last.wall=a.last.wall.addMSecs(length);
         remaining-=length;
     }
@@ -186,7 +186,7 @@ void voice(uint64 s,anyID id,int status,bool whisper,Moment at,const Room& r,con
     if(it!=talking.end() && it->person.uid==uid && it->room==r)return;
     stop(key,at);
     Total start{uid,nick};start.turns=1;
-    store->add(r,at.wall.date(),start);
+    store->add(r,at.wall.date(),start,at.wall);
     talking.insert(key,{r,{uid,nick},at});
 }
 QString safeName(QString name){
@@ -235,8 +235,8 @@ bool command(const QString& text,QString& cmd,QString& period,bool& valid){
     cmd=parts.first();
     if(cmd=="!lb")cmd="!leaderboard";
     if(cmd!="!lbtime"&&cmd!="!lbconn"&&cmd!="!lbvc"&&cmd!="!lbtxt"&&cmd!="!leaderboard"&&cmd!="!stats")return false;
-    period=parts.size()>1?parts[1]:"week";
-    valid=parts.size()<=2 && periods.contains(period);
+    period=parts.size()>1?canonicalPeriod(parts[1]):"7d";
+    valid=parts.size()<=2 && rollingPeriods.contains(period);
     return true;
 }
 // TeamSpeak can echo a send through its text callback, including on another tab.
@@ -384,7 +384,7 @@ void message(uint64 s,anyID id,int mode,const QString& uid,const QString& nick,c
         const bool channel=mode==TextMessageTarget_CHANNEL;
         if((channel && (!admins.contains(uid) || !primary(s,r))) || !(location(s)==r))return;
         QStringList output;
-        if(!valid)output<<"Use !lbvc, !lbtxt, !lbconn, !lbtime, !lb (or !leaderboard), or !stats with day, week, month or all.";
+        if(!valid)output<<"Use !lbvc, !lbtxt, !lbconn, !lbtime, !lb (or !leaderboard), or !stats with 24h, 7d, 30d, 90d, 180d, 360d or all.";
         else{
             for(auto it=talking.begin();it!=talking.end();++it)if(it->room==r)checkpoint(it.value(),at);
             if(cmd=="!lbtime"){
@@ -464,7 +464,7 @@ void message(uint64 s,anyID id,int mode,const QString& uid,const QString& nick,c
         }
     }else if(excluded.contains(uid))return;
     t.messages=1;t.words=wordCount(body);
-    store->add(r,at.wall.date(),t);
+    store->add(r,at.wall.date(),t,at.wall);
 }
 QStringList sorted(const QSet<QString>& ids){auto list=ids.values();list.sort();return list;}
 QSet<QString> uidList(QString text) {
@@ -640,7 +640,7 @@ public:
         auto* filters=new QHBoxLayout;filters->addWidget(roomBox,1);filters->addWidget(metric);filters->addWidget(periodBox);layout->addLayout(filters);
         userOrder->addItems({"User A-Z","User Z-A","Activity rank"});
         filters->addWidget(userOrder);
-        metric->addItems({"Voice","Text","Connections","Longest connected","Connected time (online)"});periodBox->addItems(periods);periodBox->setCurrentText("week");
+        metric->addItems({"Voice","Text","Connections","Longest connected","Connected time (online)"});periodBox->addItems(rollingPeriods);periodBox->setCurrentText("7d");
         table->setColumnCount(3);table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
@@ -750,7 +750,7 @@ public:
         voiceId->setText(voiceBridge);form->addWidget(voiceId);
         form->addWidget(new QLabel("Exclude other identities from future rankings (one UUID per line)"));
         ignored->setPlainText(sorted(excluded).join("\n"));form->addWidget(ignored);
-        auto* help=new QLabel("Everyone can PM the bridge. Listed admins can also use channel chat: !lbvc, !lbtxt, !lbconn, !lbtime, !lb (or !leaderboard), or !stats. Add day, week, month, or all. Default: week.");
+        auto* help=new QLabel("Everyone can PM the bridge. Listed admins can also use channel chat: !lbvc, !lbtxt, !lbconn, !lbtime, !lb (or !leaderboard), or !stats. Add 24h, 7d, 30d, 90d, 180d, 360d or all. Default: 7d.");
         help->setWordWrap(true);form->addWidget(help);
         auto* save=new QPushButton("Save settings");form->addWidget(save);
         auto* saveStatus=new QLabel;saveStatus->setTextFormat(Qt::PlainText);form->addWidget(saveStatus);
@@ -830,7 +830,7 @@ void moved(uint64 s,anyID id,uint64 old,uint64 next){
 }
 EXPORT const char* ts3plugin_name(){return "Activity Tracking";}
 EXPORT const char* ts3plugin_author(){return "XA";}
-EXPORT const char* ts3plugin_version(){return "1.9.0";}
+EXPORT const char* ts3plugin_version(){return "1.10.0";}
 EXPORT const char* ts3plugin_description(){return "Channel voice and text leaderboards, channel admin commands, private commands, and clipboard images.";}
 EXPORT int ts3plugin_apiVersion(){return 26;}
 EXPORT void ts3plugin_setFunctionPointers(TS3Functions f){api=f;}
