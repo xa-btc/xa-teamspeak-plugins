@@ -1,7 +1,6 @@
 # Review new files before adding them to this list.
 *
 !/.gitignore
-!/Activity Tracking 1.9.0.ts3_plugin
 !/Activity Tracking 1.10.0.ts3_plugin
 !/CMakeLists.txt
 !/README.md

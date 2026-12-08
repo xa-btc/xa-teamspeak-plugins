@@ -4,7 +4,7 @@ Four client plugins for TeamSpeak 3 on 64-bit Windows and a dark TeamSpeak 3 the
 
 | Plugin | What it does | Download | Source |
 | --- | --- | --- | --- |
-| Activity Tracking | Ranks speakers and chat participants, tracks channel occupancy, and copies charts for sharing. | [1.9.0 package](Activity%20Tracking/Activity%20Tracking%201.9.0.ts3_plugin) | [Source and usage guide](Activity%20Tracking/) |
+| Activity Tracking | Ranks speakers and chat participants, tracks channel occupancy, and copies charts for sharing. | [1.10.0 package](Activity%20Tracking/Activity%20Tracking%201.10.0.ts3_plugin) | [Source and usage guide](Activity%20Tracking/) |
 | Auto Neutral Contacts | Adds visible users as neutral contacts while connected and preserves existing contact settings. Requires the supported TeamSpeak 3.6.2 Windows x64 executable. | [1.0.1 package](Auto%20Neutral%20Contacts/Auto%20Neutral%20Contacts%201.0.1.ts3_plugin) | [Source and usage guide](Auto%20Neutral%20Contacts/) |
 | New User | Highlights Guest server-group members in the channel tree with a configurable name color and optional warning icon. | [1.0.1 package](New%20User/New%20User%201.0.1.ts3_plugin) | [Source and usage guide](New%20User/) |
 | TS-Blabbr XA | Adds local, timestamped speaker entries to channel chat. Clear channel voice logs or client connection events in the server tab. | [1.2.0 package](ts-blabbr-xa/TS-Blabbr%20XA%201.2.0.ts3_plugin) | [Source and examples](ts-blabbr-xa/) |
