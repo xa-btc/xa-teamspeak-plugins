@@ -1,39 +1,43 @@
 # Activity Tracking
 
-A native TeamSpeak 3 plugin for a Windows x64 voice bridge. Install the .ts3_plugin package on the PC that stays in the monitored channel. In Tools → Options → Addons → Plugins, enable Activity Tracking and open Settings. Activity rank orders text by message count and voice by total minutes spoken. The Leaderboards tab shows observed voice and channel chat activity. Choose Voice, Text, or Connections to view the chart for the selected channel and period. Under Include in image, check any combination and click **Copy chart image** to paste the combined graphic into Discord or Telegram.
+[Download Activity Tracking 1.12.0](Activity%20Tracking%201.12.0.ts3_plugin) for TeamSpeak 3 on 64-bit Windows. Install the package on the PC that stays in the monitored channel. Under **Tools → Options → Addons → Plugins**, enable Activity Tracking and open **Settings**.
 
-Set Speaking, Text, and Longest connected independently to Top 10 or Top 20 in Settings, then click **Save settings**. Defaults are 10 speakers, 10 texters, and 20 connected users. The limits apply to Activity rank, chat leaderboards, and ranked charts. Alphabetical lists keep all users available for account management.
+On the **Leaderboards** tab, choose a channel, period, and metric. **Activity rank** sorts speakers by time spoken, texters by message count, and **Total connected time** by time across all visits. Users who leave the channel keep their place in the rankings for the selected period.
+
+Set Speaking, Text, and Longest connected independently to Top 10 or Top 20 in Settings, then click **Save settings**. Defaults are 10 speakers, 10 texters, and 20 users by connection time. The limits apply to Activity rank, chat leaderboards, and ranked charts. Alphabetical lists keep all users available for account management.
 
 ## Screenshot examples
 
-Select **Voice**, **7d**, and **Activity rank** to see who spoke the longest. This example shows two fictional users in Main room.
+Select **Total connected time**, **7d**, and **Activity rank**. In this fictional example, Avery leads with 2.5 days across two visits. Morgan and Sam are the only users still connected.
 
-![Leaderboards tab showing Avery and Morgan ranked by weekly speaking time](leaderboards-example.png)
+![Seven-day leaderboard showing five ranked users and two connected now](leaderboards-example.png)
 
-Select **Voice**, **Text**, and **Connections** under **Include in image**, then click **Copy chart image**. The exported chart combines speaking time, message counts, and channel occupancy.
+Select **Voice**, **Text**, and **Connections** under **Include in image**, then click **Copy chart image**. The exported chart combines speaking time, message counts, total connected time, and channel occupancy.
 
-![Exported chart showing top speakers, top texters, and connected users over time](chart-example.png)
+![Exported chart ranking five users by total connected time with two currently connected](chart-example.png)
 
 ## Discord activity reports
 
 On the TeamSpeak collector PC, open **Activity Tracking → Settings**, paste the destination channel's Discord webhook URL, then click **Save settings**. The collector saves the URL using Windows protection for the current user. Clear the field and save to disable posting.
 
-Anyone in the monitored TeamSpeak channel can type `!activity 1w` to send the full PNG and a period-specific caption to Discord. The chart includes speaking, text, online connected time, and channel occupancy using the configured ranking limits. Collection and posting run with the dashboard closed. Each channel can request one report per minute.
+Anyone in the monitored TeamSpeak channel can type `!activity 1w` to send the full PNG and a period-specific caption to Discord. The chart includes speaking, text, total connected time, and channel occupancy using the configured ranking limits. Collection and posting run with the dashboard closed. Each channel can request one report per minute.
 
 Use `1d`, `24h`, or `24hr` for 24 hours, `1w` or `7d` for seven days, `1m` or `30d` for 30 days, `3m` or `90d` for 90 days, `6m` or `180d` for 180 days, `1y` or `360d` for 360 days, and `all` for all recorded activity. A bare `!activity` uses seven days.
 
 ## Chat commands
 
-Anyone can privately message the bridge with a command. For channel commands, enter the authorized administrators' TeamSpeak UUIDs in Settings and click Save settings. Channel commands receive channel replies. The bridge handles recognized private commands without opening a new local chat tab and ends the command conversation after sending its reply. Ordinary private messages retain their normal chat behavior. The default is the last 7 days. Use 24h, 7d, 30d, 90d, 180d, 360d, or all. Existing day, week, and month commands select 24h, 7d, and 30d.
+Anyone can privately message the bridge with a command. To allow the commands below in channel chat, enter the administrators’ TeamSpeak UUIDs in Settings and click **Save settings**. The public `!activity` command works separately when a Discord webhook is configured. Channel commands receive channel replies. The bridge handles recognized private commands without opening a new local chat tab and ends the command conversation after sending its reply. Ordinary private messages retain their normal chat behavior. The default is the last 7 days. Use 24h, 7d, 30d, 90d, 180d, 360d, or all. Existing day, week, and month commands select 24h, 7d, and 30d.
 
 | Command | Reply |
 | --- | --- |
 | !lbvc | Top speakers by total speaking time |
 | !lbtxt | Top texters by channel message count |
-| !lb or !leaderboard | Speaking, text, and online connected-time rankings |
+| !lbtime | Total time across all visits, including users who have left |
+| !lbconn | Longest single stay per user |
+| !lb or !leaderboard | Speaking, text, and total connected time rankings |
 | !stats | The requesting admin's minutes, speaking turns, messages and words |
 
-Rankings are specific to the bridge connection's channel. Each timeframe counts back from now in elapsed 24-hour increments, including across daylight-saving changes. Older and imported daily-only voice or text totals count when the whole older day fits. On the partially covered oldest day, only timestamped activity counts. With an empty allowlist, only private commands are available. The running account contributes its own voice and channel text, so it can test collection directly. The optional Voice bridge UUID gives that identity the label Discord voice bridge in voice rankings. Other TeamSpeak voices and messages keep their native identities. Configure individual command administrators using their native TS3 identities.
+Rankings are specific to the bridge connection's channel. Each timeframe counts back from now in elapsed 24-hour increments, including across daylight-saving changes. Older and imported daily-only voice or text totals count when the whole older day fits. On the partially covered oldest day, only timestamped activity counts. With an empty allowlist, the commands in this table are available only by private message. The running account contributes its own voice and channel text, so it can test collection directly. The optional Voice bridge UUID gives that identity the label Discord voice bridge in voice rankings. Other TeamSpeak voices and messages keep their native identities. Configure individual command administrators using their native TS3 identities.
 
 ## Text bridge attribution
 
@@ -49,9 +53,9 @@ Voice time starts on a non-whisper transmission reported in the bridge's channel
 
 The plugin stores daily totals, TeamSpeak identities, display names and observed channel names in activity_tracking/activity.sqlite inside the TeamSpeak config folder. Admin and exclusion settings live beside it in settings.ini. Voice time is checkpointed about every five seconds and on observed stops. Choosing a different observing channel or disconnecting creates a gap in coverage. Keep the plugin enabled on one collector PC for each intended set of totals. Separate installations maintain independent databases.
 
-## Total time for online users
+## Total connected time
 
-Select **Connected time (online)** or use `!lbtime week` to rank the TeamSpeak users currently in the monitored channel by time across all their observed visits in the selected period. Overlapping visits from linked accounts count once. The combined `!lb` includes this leaderboard alongside voice and text. The Connections image option includes the online ranking and headcount chart.
+Select **Total connected time** or use `!lbtime week` to rank everyone with recorded time in the selected channel and period, including users who have left. The plugin adds time across visits, counts overlapping visits from linked accounts once, and applies the Top 10 or Top 20 limit after ranking. The **Connections** option in **Copy chart image**, `!activity`, and `!lb` use the same ranking. Only the live roster and the **connected now** count depend on who is currently in the channel.
 
 ## Longest connected
 

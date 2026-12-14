@@ -97,33 +97,43 @@ public:
         while(q.next())result.append({q.value(0).toString(),q.value(1).toString(),q.value(2).toLongLong(),q.value(3).toLongLong()});
         return result;
     }
-    QList<Total> connectedTotals(const Room& room,const QString& period,const QDateTime& at,const QMap<QString,QString>& live){
-        if(live.isEmpty())return {};
-        QMap<QString,Total> totals;
-        for(auto it=live.cbegin();it!=live.cend();++it){
-            auto main=mainAccount(room.server,it.key());
-            QString name=it.value();
-            if(main!=it.key()){
-                auto q=run("SELECT name FROM (SELECT name,day AS date FROM totals WHERE server=? AND uid=? UNION ALL SELECT name,date(end/1000,'unixepoch','localtime') FROM stays WHERE server=? AND uid=?) ORDER BY date DESC LIMIT 1",{room.server,main,room.server,main});
-                if(q.next())name=q.value(0).toString();
-            }
-            if(!totals.contains(main) || main==it.key())totals.insert(main,{main,name});
-        }
+    QList<Total> connectedTotals(const Room& room,const QString& period,const QDateTime& at,const QSet<QString>& excluded={}){
         const auto cutoff=periodStart(period,at);
         const qint64 first=cutoff.isValid()?cutoff.toMSecsSinceEpoch():0;
-        qint64 last=at.toMSecsSinceEpoch();
-        auto q=run("SELECT COALESCE(l.main,s.uid) AS account,s.start,s.end FROM stays s LEFT JOIN account_links l ON l.server=s.server AND l.alias=s.uid WHERE s.server=? AND s.channel=? AND s.end>=? AND s.start<=? ORDER BY account,s.start",{room.server,room.channel,first,last});
-        // Count overlapping visits from linked identities once.
-        qint64 covered=first;QString previous;
+        const auto last=at.toMSecsSinceEpoch();
+        auto q=run("SELECT COALESCE(l.main,s.uid) AS account,s.start,s.end,s.uid,s.name FROM stays s "
+                   "LEFT JOIN account_links l ON l.server=s.server AND l.alias=s.uid "
+                   "WHERE s.server=? AND s.channel=? AND s.end>? AND s.start<? AND s.end>s.start "
+                   "ORDER BY account,s.start,s.end,s.id",{room.server,room.channel,first,last});
+        // Rank recorded visits independently of the current roster. Merge overlaps per linked account.
+        QList<Total> result;
+        QHash<QString,QString> aliasNames;
+        qint64 covered=first;
         while(q.next()){
-            auto account=q.value(0).toString();
-            auto it=totals.find(account);if(it==totals.end())continue;
-            if(previous!=account){previous=account;covered=first;}
-            auto start=qMax(covered,q.value(1).toLongLong()),end=qMin(last,q.value(2).toLongLong());
-            if(end>start)it->ms+=end-start;
+            const auto account=q.value(0).toString(),uid=q.value(3).toString();
+            if(excluded.contains(uid) || excluded.contains(account))continue;
+            if(result.isEmpty() || result.last().uid!=account){
+                result.append(Total{account,{}});
+                covered=first;
+            }
+            auto& total=result.last();
+            const auto name=q.value(4).toString();
+            if(!name.isEmpty()){
+                if(uid==account)total.name=name;
+                else aliasNames.insert(account,name);
+            }
+            const auto start=qMax(covered,q.value(1).toLongLong()),end=qMin(last,q.value(2).toLongLong());
+            if(end>start)total.ms+=end-start;
             covered=qMax(covered,end);
         }
-        auto result=totals.values();
+        // A linked alias may be the only identity that visited this room in the window.
+        for(auto& total:result){
+            if(!total.name.isEmpty())continue;
+            auto names=run("SELECT name FROM (SELECT name,day AS date FROM totals WHERE server=? AND uid=? "
+                           "UNION ALL SELECT name,date(end/1000,'unixepoch','localtime') FROM stays WHERE server=? AND uid=?) "
+                           "WHERE name<>'' ORDER BY date DESC LIMIT 1",{room.server,total.uid,room.server,total.uid});
+            total.name=names.next()?names.value(0).toString():aliasNames.value(total.uid,"Unknown user");
+        }
         std::stable_sort(result.begin(),result.end(),[](const Total& a,const Total& b){return a.ms>b.ms;});
         return result;
     }

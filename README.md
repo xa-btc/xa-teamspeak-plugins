@@ -4,7 +4,7 @@ Four client plugins for TeamSpeak 3 on 64-bit Windows and a dark TeamSpeak 3 the
 
 | Plugin | What it does | Download | Source |
 | --- | --- | --- | --- |
-| Activity Tracking | Ranks speaking, text, and connection time. Anyone in the monitored channel can use `!activity 1w` to post the report PNG to a configured Discord webhook. | [1.11.0 package](Activity%20Tracking/Activity%20Tracking%201.11.0.ts3_plugin) | [Source and usage guide](Activity%20Tracking/) |
+| Activity Tracking | Ranks speakers, messages, and total time across visits, including users who have left. Use `!activity 1w` to send a weekly PNG to Discord. | [1.12.0 package](Activity%20Tracking/Activity%20Tracking%201.12.0.ts3_plugin) | [Source and usage guide](Activity%20Tracking/) |
 | Auto Neutral Contacts | Adds visible users as neutral contacts while connected and preserves existing contact settings. Requires the supported TeamSpeak 3.6.2 Windows x64 executable. | [1.0.1 package](Auto%20Neutral%20Contacts/Auto%20Neutral%20Contacts%201.0.1.ts3_plugin) | [Source and usage guide](Auto%20Neutral%20Contacts/) |
 | New User | Highlights Guest server-group members in the channel tree with a configurable name color and optional warning icon. | [1.0.1 package](New%20User/New%20User%201.0.1.ts3_plugin) | [Source and usage guide](New%20User/) |
 | TS-Blabbr XA | Adds local, timestamped speaker entries to channel chat. Clear channel voice logs or client connection events in the server tab. | [1.2.0 package](ts-blabbr-xa/TS-Blabbr%20XA%201.2.0.ts3_plugin) | [Source and examples](ts-blabbr-xa/) |
@@ -25,9 +25,9 @@ The packages target TeamSpeak 3 plugin API 26. Activity Tracking stores observed
 
 ### Activity Tracking
 
-| Weekly voice leaderboard | Exported activity chart |
+| Weekly connection leaderboard | Exported activity chart |
 | --- | --- |
-| ![Leaderboard ranking two speakers by time spoken](Activity%20Tracking/leaderboards-example.png) | ![Chart of speaking time, message counts, and channel occupancy](Activity%20Tracking/chart-example.png) |
+| ![Five users ranked by total connected time with two still in the channel](Activity%20Tracking/leaderboards-example.png) | ![Chart of speaking time, message counts, total connected time, and channel occupancy](Activity%20Tracking/chart-example.png) |
 
 ### New User
 

@@ -217,23 +217,21 @@ QString boardText(const Room& r,const QString& period,bool vc){
     if(auto roster=rosterFor(r))heading+=QString(" | %1 connected").arg(roster->names.size());
     return heading+'\n'+rankingLines(r,period,vc).join("\n");
 }
-QList<Total> liveConnected(const Room& room,const QString& period){
-    QMap<QString,QString> live;
-    for(const auto& visit:activeStays)if(visit.room==room)live.insert(visit.uid,visit.name);
-    return store->connectedTotals(room,period,QDateTime::currentDateTime(),live);
+QList<Total> connectedTime(const Room& room,const QString& period,const QDateTime& at=QDateTime::currentDateTime()){
+    return store->connectedTotals(room,period,at,excluded);
 }
 QStringList connectedLines(const Room& room,const QString& period){
     QStringList lines;
-    for(const auto& user:liveConnected(room,period).mid(0,connectedLimit))
+    for(const auto& user:connectedTime(room,period).mid(0,connectedLimit))
         lines<<QString("%1. %2 - %3").arg(lines.size()+1).arg(safeName(user.name),activityDuration(user.ms));
-    if(lines.isEmpty())lines<<"No connected users observed.";
+    if(lines.isEmpty())lines<<"No connected time recorded.";
     return lines;
 }
 QString channelLeaderboards(const Room& r,const QString& period){
     auto speakers=rankingLines(r,period,true),texters=rankingLines(r,period,false);
     auto connected=connectedLines(r,period);
     return "Leaderboards:\nTop Speakers:\n"+speakers.join("\n")+"\n\nTop Texters:\n"+texters.join("\n")
-           +"\n\nLongest Connected (online):\n"+connected.join("\n");
+           +"\n\nTotal connected time:\n"+connected.join("\n");
 }
 bool command(const QString& text,QString& cmd,QString& period,bool& valid){
     auto parts=text.simplified().toLower().split(' ',Qt::SkipEmptyParts);
@@ -403,7 +401,7 @@ void reportCommand(uint64 server,anyID client,const QString& uid,const Room& roo
     const auto* roster=rosterFor(room);
     ChartData chart{room,period,store->rows(room,period,true,{},speakingLimit,at.wall),
         store->rows(room,period,false,{},textLimit,at.wall),store->occupancy(room,period,at.wall),
-        roster?roster->names.size():-1,liveConnected(room,period).mid(0,connectedLimit)};
+        roster?roster->names.size():-1,connectedTime(room,period,at.wall).mid(0,connectedLimit)};
     for(auto& speaker:chart.voice)speaker.name=displayName(speaker,true);
     QByteArray png;QBuffer buffer(&png);buffer.open(QIODevice::WriteOnly);
     if(!activityCharts(chart,true,true,true,true).save(&buffer,"PNG")){
@@ -443,7 +441,7 @@ void message(uint64 s,anyID id,int mode,const QString& uid,const QString& nick,c
         else{
             for(auto it=talking.begin();it!=talking.end();++it)if(it->room==r)checkpoint(it.value(),at);
             if(cmd=="!lbtime"){
-                output<<"Longest connected (online) | "+safeName(r.name)+" | "+period+"\n"+connectedLines(r,period).join("\n");
+                output<<"Total connected time | "+safeName(r.name)+" | "+period+"\n"+connectedLines(r,period).join("\n");
             }else if(cmd=="!lbconn"){
                 QStringList lines{QString("Longest connected | %1 | %2").arg(safeName(r.name),period)};
                 const auto users=store->longest(r,period,at.wall).mid(0,connectedLimit);
@@ -460,7 +458,7 @@ void message(uint64 s,anyID id,int mode,const QString& uid,const QString& nick,c
                     if(cmd!="!lbtxt")output<<boardText(r,period,true);
                     if(cmd!="!lbvc"){
                         auto textBoard=boardText(r,period,false);
-                        if(cmd=="!leaderboard")textBoard+="\n\nLongest Connected (online):\n"+connectedLines(r,period).join("\n");
+                        if(cmd=="!leaderboard")textBoard+="\n\nTotal connected time:\n"+connectedLines(r,period).join("\n");
                         output<<textBoard;
                     }
                 }
@@ -597,11 +595,11 @@ class Dashboard final : public QDialog {
         const QString period=periodBox->currentText();
         auto roster=rosterFor(r);
         chart={r,period,{}, {}, {},roster?roster->names.size():-1};
-        bool voice=metric->currentIndex()==0, connections=metric->currentIndex()==2, stays=metric->currentIndex()==3, liveTime=metric->currentIndex()==4;
+        bool voice=metric->currentIndex()==0, connections=metric->currentIndex()==2, stays=metric->currentIndex()==3, totalTime=metric->currentIndex()==4;
         QList<Total> rows;
         if(r.valid()){
-            auto online=liveConnected(r,period);chart.online=online.mid(0,connectedLimit);
-            if(liveTime)rows=online;
+            const auto totals=connectedTime(r,period);chart.connectedTime=totals.mid(0,connectedLimit);
+            if(totalTime)rows=totals;
             else if(stays)rows=store->longest(r,period,QDateTime::currentDateTime());
             else if(!connections)rows=store->rows(r,period,voice,{},-1);
             chart.voice=voice?rows.mid(0,speakingLimit):store->rows(r,period,true,{},speakingLimit);
@@ -627,7 +625,7 @@ class Dashboard final : public QDialog {
             table->setRowCount(roster?roster->names.size():0);
             if(roster)for(int i=0;i<roster->names.size();++i)table->setItem(i,0,new QTableWidgetItem(roster->names[userOrder->currentIndex()==1?roster->names.size()-1-i:i]));
         }else{
-            QStringList headers{"User",liveTime?"Total connected time":stays?"Longest stay":voice?"Total speaking time":"Messages"};
+            QStringList headers{"User",totalTime?"Total connected time":stays?"Longest stay":voice?"Total speaking time":"Messages"};
             if(stays)headers<<"Observed stays";
             table->setHorizontalHeaderLabels(headers);
             table->setRowCount(rows.size());
@@ -636,7 +634,7 @@ class Dashboard final : public QDialog {
                 auto* n=new QTableWidgetItem(displayName(t,voice));n->setToolTip(t.uid);
                 n->setData(Qt::UserRole,t.uid);table->setItem(i,0,n);
                 if(t.uid==selected)table->selectRow(i);
-                table->setItem(i,1,new QTableWidgetItem((stays||voice||liveTime)?activityDuration(t.ms):QString::number(t.messages)));
+                table->setItem(i,1,new QTableWidgetItem((stays||voice||totalTime)?activityDuration(t.ms):QString::number(t.messages)));
                 if(stays)table->setItem(i,2,new QTableWidgetItem(QString::number(t.turns)));
             }
         }
@@ -695,7 +693,7 @@ public:
         auto* filters=new QHBoxLayout;filters->addWidget(roomBox,1);filters->addWidget(metric);filters->addWidget(periodBox);layout->addLayout(filters);
         userOrder->addItems({"User A-Z","User Z-A","Activity rank"});
         filters->addWidget(userOrder);
-        metric->addItems({"Voice","Text","Connections","Longest connected","Connected time (online)"});periodBox->addItems(rollingPeriods);periodBox->setCurrentText("7d");
+        metric->addItems({"Voice","Text","Connections","Longest connected","Total connected time"});periodBox->addItems(rollingPeriods);periodBox->setCurrentText("7d");
         table->setColumnCount(3);table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
         table->horizontalHeader()->setSectionResizeMode(0,QHeaderView::Stretch);
@@ -831,8 +829,9 @@ public:
                 cfg.setValue("admins",sorted(a));cfg.setValue("exclude",sorted(e));cfg.sync();
                 if(cfg.status()!=QSettings::NoError)throw std::runtime_error("Could not save settings.");
                 speakingLimit=speakingBox->currentData().toInt();textLimit=textBox->currentData().toInt();connectedLimit=connectedBox->currentData().toInt();
-                webhook=url;refresh();
+                webhook=url;
                 admins=a;excluded=e;textBridge=t;voiceBridge=v;
+                refresh();
                 auto at=now();for(auto key:talking.keys())if(e.contains(talking[key].person.uid))stop(key,at);
                 saveStatus->setText("Settings saved.");
             } catch(const std::exception& e){saveStatus->setText(QString::fromUtf8(e.what()));}
@@ -893,7 +892,7 @@ void moved(uint64 s,anyID id,uint64 old,uint64 next){
 }
 EXPORT const char* ts3plugin_name(){return "Activity Tracking";}
 EXPORT const char* ts3plugin_author(){return "XA";}
-EXPORT const char* ts3plugin_version(){return "1.11.0";}
+EXPORT const char* ts3plugin_version(){return "1.12.0";}
 EXPORT const char* ts3plugin_description(){return "Channel voice and text leaderboards, channel admin commands, private commands, and clipboard images.";}
 EXPORT int ts3plugin_apiVersion(){return 26;}
 EXPORT void ts3plugin_setFunctionPointers(TS3Functions f){api=f;}

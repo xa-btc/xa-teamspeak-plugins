@@ -20,14 +20,14 @@ struct ChartData {
     QList<Total> voice,text;
     Occupancy connections;
     int current=-1;
-    QList<Total> online;
+    QList<Total> connectedTime;
 };
 
-inline QImage activityCharts(const ChartData& data,bool voice,bool text,bool connections,bool online=false){
-    if(!voice && !text && !connections && !online)return {};
+inline QImage activityCharts(const ChartData& data,bool voice,bool text,bool connections,bool showTime=false){
+    if(!voice && !text && !connections && !showTime)return {};
     const int width=900;
     auto rankingHeight=[](int n){return 62+qMax(1,n)*30;};
-    int height=98+(voice?rankingHeight(data.voice.size()):0)+(text?rankingHeight(data.text.size()):0)+(online?rankingHeight(data.online.size()):0)+(connections?224:0);
+    int height=98+(voice?rankingHeight(data.voice.size()):0)+(text?rankingHeight(data.text.size()):0)+(showTime?rankingHeight(data.connectedTime.size()):0)+(connections?224:0);
     QImage img(width,height,QImage::Format_RGB32);img.fill(QColor("#202226"));
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing);
@@ -61,7 +61,7 @@ inline QImage activityCharts(const ChartData& data,bool voice,bool text,bool con
     };
     if(voice)ranking(data.voice,true,"Top speakers");
     if(text)ranking(data.text,false,"Top texters");
-    if(online)ranking(data.online,true,"Longest connected (online)");
+    if(showTime)ranking(data.connectedTime,true,"Total connected time");
     if(connections){
         const auto& o=data.connections;
         font(19,true);label({26,y,520,26},"Connected users over time",ink);
