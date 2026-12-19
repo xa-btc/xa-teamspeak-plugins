@@ -60,11 +60,11 @@ bool legacySpeaker(QTextDocument* doc,int start,const QString& line){
     return true;
 }
 // Qt keeps the client and channel anchors when it renders TeamSpeak's event HTML.
-bool clientPresence(QTextDocument* doc,int start,const QString& line){
+bool serverEvent(QTextDocument* doc,int start,const QString& line){
     auto block=doc->findBlock(start);
     const int end=start+line.size();
-    QString before,after,token;
-    bool client=false,channel=false;
+    QString before,after,tail,token;
+    bool client=false,channel=false,serverLink=false;
     for(auto it=block.begin();!it.atEnd();++it){
         auto frag=it.fragment();
         int left=qMax(start,frag.position()), right=qMin(end,frag.position()+frag.length());
@@ -75,19 +75,26 @@ bool clientPresence(QTextDocument* doc,int start,const QString& line){
         if(!link.isEmpty()){
             if(token!=link){
                 if(!client && link.startsWith("client://"))client=true;
-                else if(client && !channel && link.startsWith("channelid://"))channel=true;
+                else if(client && !channel && link.startsWith("channelid://")){
+                    channel=true;
+                    serverLink=(link=="channelid://0");
+                }
                 else return false;
             }
             token=link;
         }else{
             token.clear();
-            if(channel && !part.trimmed().isEmpty())return false;
+            if(channel)tail+=part;
             if(!client)before+=part;
             else if(!channel)after+=part;
         }
     }
     static const QRegularExpression prefix(R"(^[\s\x{fffc}]*(?:<[^<>\r\n]+>\s*)?$)");
-    if(!client || !prefix.match(before).hasMatch())return false;
+    static const QString basicAssignment=QStringLiteral("Channel group \"Basic\" was assigned to ");
+    if(client && serverLink && before.endsWith(basicAssignment))
+        return prefix.match(before.left(before.size()-basicAssignment.size())).hasMatch()
+            && after==" by " && tail.trimmed()==".";
+    if(!client || !tail.trimmed().isEmpty() || !prefix.match(before).hasMatch())return false;
     if(channel)return after.trimmed()=="connected to channel";
     static const QRegularExpression departure(R"(^(?:disconnected|dropped)(?:\s+\(.*\))?$)");
     return departure.match(after.trimmed()).hasMatch();
@@ -152,13 +159,13 @@ public:
     ClearButton(QTextEdit* edit,bool server) : QToolButton(edit), viewport(edit->viewport()){
         setObjectName(server?"tsBlabbrXaClearServer":"tsBlabbrXaClear");
         setAccessibleName(server?"Clear client connection events":"Clear voice logs");
-        setToolTip(server?"Clear client connects, disconnects and drops from this server tab":"Remove speaker entries from this channel's displayed chat");
+        setToolTip(server?"Clear client connects, disconnects, drops and automatic Basic channel group assignments from this server tab":"Remove speaker entries from this channel's displayed chat");
         setFocusPolicy(Qt::NoFocus);
         setFixedSize(34,34);
         setCursor(Qt::PointingHandCursor);
         position();
         viewport->installEventFilter(this);
-        connect(this,&QToolButton::clicked,this,[edit,server]{clearLines(edit,server?clientPresence:voiceLine);});
+        connect(this,&QToolButton::clicked,this,[edit,server]{clearLines(edit,server?serverEvent:voiceLine);});
         show();
         raise();
     }
@@ -232,7 +239,7 @@ QString safeDisplay(QString name){
 }
 }
 EXPORT const char* ts3plugin_name(){return "TS-Blabbr XA";}
-EXPORT const char* ts3plugin_version(){return "1.2.0";}
+EXPORT const char* ts3plugin_version(){return "1.2.1";}
 EXPORT const char* ts3plugin_author(){return "XA";}
 EXPORT const char* ts3plugin_description(){return "Local speaker logs with separate clear buttons for channel voice entries and server connection events.";}
 EXPORT int ts3plugin_apiVersion(){return 26;}

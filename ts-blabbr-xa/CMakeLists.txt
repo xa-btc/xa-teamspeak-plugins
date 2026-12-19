@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ts_blabbr_xa VERSION 1.2.0 LANGUAGES CXX)
+project(ts_blabbr_xa VERSION 1.2.1 LANGUAGES CXX)
 find_package(Qt5 5.15 REQUIRED COMPONENTS Widgets)
 find_path(TS3_INCLUDE_DIR ts3_functions.h HINTS "${TS3_SDK_DIR}/include" REQUIRED)
 add_library(ts_blabbr_xa_win64 MODULE plugin.cpp)
